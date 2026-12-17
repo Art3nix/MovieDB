@@ -8,7 +8,7 @@ from unidecode import unidecode
 
 from moviedb.extensions import db
 from moviedb.movies import bp  # pylint: disable=R0401; # noqa
-from moviedb.movies.services import refresh_tmdb_data
+from moviedb.movies.services import refresh_tmdb_data, search_movies_query
 from moviedb.movies.filters import movie_name_to_url
 from moviedb.models.movie import Movie
 from moviedb.models.watch_history import WatchHistory
@@ -182,31 +182,6 @@ def search_movie():
         return redirect(url_for('movies.browse'))
 
     page = request.args.get('page', 1, type=int)
-
-    # normalize
-    normalized_prompt = unidecode(prompt.lower())
-    normalized_prompt = re.sub(r'^(the |a |an )', '', normalized_prompt)
-    normalized_title = func.regexp_replace(
-        func.lower(Movie.unaccented_title), r'^(the |a |an )', '', 'i'
-    )
-    # calculate similarities
-    similarity_score = func.similarity(normalized_title, cast(normalized_prompt, Text))
-    exact_match = case((normalized_title.ilike(f"%{normalized_prompt}%"), 5), else_=0)
-    startswith = case((normalized_title.ilike(f"{normalized_prompt}%"), 3), else_=0)
-    total_score = similarity_score + exact_match + startswith
-
-    found_movies = (
-        db.session.query(Movie)
-        .filter(normalized_title.op('%')(cast(normalized_prompt, Text)))  # trigram similarity filter
-        .add_columns(total_score.label('score'))
-        .order_by(total_score.desc())
-    )
-    pagination = db.paginate(found_movies, page=page, per_page=24)
-
-    # Lazy refresh TMDb data
-    #for movie in pagination.items:
-    #    if not movie.tmdb_id or not movie.poster_path or not movie.summary:
-    #        refresh_tmdb_data(movie)
-    #db.session.commit()
+    pagination = db.paginate(search_movies_query(prompt), page=page, per_page=24)
 
     return render_template('movies/search.html', prompt=prompt, pagination=pagination)

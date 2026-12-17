@@ -4,12 +4,13 @@ from flask import Flask
 from dotenv import load_dotenv
 from config import Config
 from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from moviedb.extensions import db, bcrypt, login_manager, migrate
 from moviedb.models.movie import Movie
 from moviedb.models.user import User
 from moviedb.import_data import load_dataset
-from moviedb.cli import import_imdb, import_tmdb, import_tmdb_hf
+from moviedb.cli import import_imdb, import_tmdb, import_tmdb_hf, optimize_db
 
 from moviedb.utils.filters import tmdb_image
 
@@ -31,6 +32,7 @@ def create_app(config_class=Config):
     app.cli.add_command(import_imdb)
     app.cli.add_command(import_tmdb)
     app.cli.add_command(import_tmdb_hf)
+    app.cli.add_command(optimize_db)
 
     # Initialize db
     db.init_app(app)

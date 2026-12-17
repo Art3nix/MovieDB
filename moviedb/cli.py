@@ -16,6 +16,7 @@ from moviedb.importers import (
 )
 from moviedb.importers.utils import download_and_extract, cleanup
 from moviedb.utils.ds_to_tsv import download_hf_to_tsv, remove_tsv
+from moviedb.db_optimize import optimize_database
 
 
 
@@ -118,3 +119,12 @@ def import_tmdb_hf(path):
         remove_tsv(path)
 
     click.echo('TMDb import complete')
+
+
+@click.command('optimize-db')
+@with_appcontext
+def optimize_db():
+    """Create the indexes that make search and the home page fast (safe to re-run)."""
+    click.echo('Creating indexes (the search index can take a minute on a big table)...')
+    optimize_database()
+    click.echo('Done.')

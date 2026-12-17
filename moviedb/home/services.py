@@ -1,198 +1,175 @@
 """Business logic of the home sites."""
 
 from datetime import datetime, timedelta
-from sqlalchemy import select, func, desc, outerjoin, case
-from sqlalchemy.orm import aliased
+from itertools import groupby
+from time import monotonic
+
+from sqlalchemy import select, func, desc, case, literal_column, union_all
+from sqlalchemy.orm import load_only
 from flask_login import current_user
 
 from moviedb.extensions import db
 from moviedb.models import Movie, WatchHistory, MovieCast, MovieGenre, MovieCrew
+
+# Recommend only movies with at least this many IMDb votes. The IMDb dump holds
+# hundreds of thousands of obscure titles; scoring all of them on every page view
+# is what made the home page slow (and they were never good recommendations).
+MIN_VOTES = 1000
+
+# Recommendations depend only on the recently watched movie ids, so they can be
+# cached by exactly that key: when the user watches something new the key changes
+# and the entry is recomputed. Per-process (fine for one container / a few workers).
+CACHE_TTL_SECONDS = 3600
+CACHE_MAX_ENTRIES = 512
+_recommendation_cache: dict = {}
+
+# Cards only show these columns; skipping summary/keywords/... keeps rows small.
+CARD_COLUMNS = load_only(Movie.id, Movie.title, Movie.release_year, Movie.poster_path)
 
 
 def get_new_recommendations(maximum: int = 30, recent_limit: int = 20):
     """Get number of new recommended movies
     based on the recent watch history."""
 
-    # get n recently watched movies
-    recent_ids_cte = (
+    recent_ids = list(dict.fromkeys(db.session.scalars(
         select(WatchHistory.movie_id)
         .where(WatchHistory.user_id == current_user.id)
         .order_by(WatchHistory.date_watched.desc())
         .limit(recent_limit)
-        .cte(name="recent_ids")
-    )
-
-    has_recent = db.session.query(recent_ids_cte.c.movie_id).first()
-    if not has_recent:
+    )))
+    if not recent_ids:
         return []
 
-    recommendations = find_and_calculate_recommendations(recent_ids_cte, maximum)
+    key = (tuple(recent_ids), maximum)
+    cached = _recommendation_cache.get(key)
+    now = monotonic()
+    if cached and cached[0] > now:
+        best_ids = cached[1]
+    else:
+        best_ids = _recommended_ids(recent_ids, maximum)
+        if len(_recommendation_cache) >= CACHE_MAX_ENTRIES:
+            _recommendation_cache.clear()
+        _recommendation_cache[key] = (now + CACHE_TTL_SECONDS, best_ids)
 
-    # return given maximum of movies
-    return recommendations.all()
+    return _load_cards(best_ids)
 
 
-def find_and_calculate_recommendations(recent_ids_cte, maximum):
-
-    # genre
-    recent_genres = (
-        select(
-            MovieGenre.genre_id,
-            func.count().label("cnt")
+def _load_cards(movie_ids):
+    """Load card-sized Movie rows for the given ids, keeping the given order."""
+    if not movie_ids:
+        return []
+    movies = {
+        movie.id: movie
+        for movie in db.session.scalars(
+            select(Movie).options(CARD_COLUMNS).where(Movie.id.in_(movie_ids))
         )
-        .where(MovieGenre.movie_id.in_(select(recent_ids_cte.c.movie_id)))
-        .group_by(MovieGenre.genre_id)
-        .cte(name="recent_genres")
+    }
+    return [movies[movie_id] for movie_id in movie_ids if movie_id in movies]
+
+
+def _taste_profile(key_column, movie_id_column, recent_ids, *extra_conditions):
+    """How many of the recently watched movies share each genre / actor / director."""
+    rows = db.session.execute(
+        select(key_column, func.count())
+        .where(movie_id_column.in_(recent_ids), *extra_conditions)
+        .group_by(key_column)
+    )
+    return dict(rows.all())
+
+
+def _contributions(model, key_column, counts, recent_ids, slot):
+    """One row per (candidate movie, matching genre/actor/director) carrying that
+    match's weight in column `slot` (0=genre, 1=cast, 2=director), zeros elsewhere.
+    Starts from the matching keys (index lookup), not from the whole table."""
+    weight = case(counts, value=key_column, else_=0).label('w')
+    columns = [literal_column('0')] * 3
+    columns[slot] = weight
+    return (
+        select(model.movie_id.label('movie_id'),
+               columns[0].label('g'), columns[1].label('c'), columns[2].label('d'))
+        .join(Movie, Movie.id == model.movie_id)
+        .where(key_column.in_(list(counts)),
+               model.movie_id.not_in(recent_ids),
+               Movie.imdb_votes >= MIN_VOTES)
     )
 
-    # cast
-    recent_cast = (
+
+def _recommended_ids(recent_ids, maximum):
+    """Score candidate movies against the user's recent taste; return the best movie ids."""
+
+    genres = _taste_profile(MovieGenre.genre_id, MovieGenre.movie_id, recent_ids)
+    cast = _taste_profile(MovieCast.person_id, MovieCast.movie_id, recent_ids)
+    directors = _taste_profile(MovieCrew.person_id, MovieCrew.movie_id, recent_ids,
+                               MovieCrew.role == 'director')
+
+    parts = []
+    if genres:
+        parts.append(_contributions(MovieGenre, MovieGenre.genre_id, genres, recent_ids, 0))
+    if cast:
+        parts.append(_contributions(MovieCast, MovieCast.person_id, cast, recent_ids, 1))
+    if directors:
+        parts.append(_contributions(
+            MovieCrew, MovieCrew.person_id, directors, recent_ids, 2
+        ).where(MovieCrew.role == 'director'))
+    if not parts:
+        return []
+
+    contributions = union_all(*parts).subquery()
+    scores = (
         select(
-            MovieCast.person_id,
-            func.count().label("cnt")
+            contributions.c.movie_id,
+            func.sum(contributions.c.g).label('genre_score'),
+            func.sum(contributions.c.c).label('cast_score'),
+            func.sum(contributions.c.d).label('director_score'),
         )
-        .where(MovieCast.movie_id.in_(select(recent_ids_cte.c.movie_id)))
-        .group_by(MovieCast.person_id)
-        .cte(name="recent_cast")
+        .group_by(contributions.c.movie_id)
+        .having(func.sum(contributions.c.g) + func.sum(contributions.c.c)
+                + func.sum(contributions.c.d) >= 2)
+        .subquery()
     )
 
-    # director
-    recent_directors = (
-        select(
-            MovieCrew.person_id,
-            func.count().label("cnt")
-        )
-        .where(
-            (MovieCrew.movie_id.in_(select(recent_ids_cte.c.movie_id))) &
-            (MovieCrew.role == "director")
-        )
-        .group_by(MovieCrew.person_id)
-        .cte(name="recent_directors")
+    # Rank using only the columns the score needs (rating, year). The covering
+    # index on popular movies serves this without touching the wide movie rows;
+    # full rows are then fetched for just the winners.
+    final_score = (
+        scores.c.genre_score * 3 +
+        scores.c.cast_score * 4 +
+        scores.c.director_score * 6 +
+        func.coalesce(Movie.imdb_rating, 0) / 2 +
+        case((func.abs(Movie.release_year - func.avg(Movie.release_year).over()) <= 5, 2), else_=0)
     )
-
-    # calculate scores
-    genre_scores = (
-        select(
-            MovieGenre.movie_id,
-            func.sum(recent_genres.c.cnt).label("score")
-        )
-        .join(recent_genres, MovieGenre.genre_id == recent_genres.c.genre_id)
-        .where(~MovieGenre.movie_id.in_(select(recent_ids_cte.c.movie_id)))
-        .group_by(MovieGenre.movie_id)
-        .cte(name="genre_scores")
-    )
-
-    cast_scores = (
-        select(
-            MovieCast.movie_id,
-            func.sum(recent_cast.c.cnt).label("score")
-        )
-        .join(recent_cast, MovieCast.person_id == recent_cast.c.person_id)
-        .where(~MovieCast.movie_id.in_(select(recent_ids_cte.c.movie_id)))
-        .group_by(MovieCast.movie_id)
-        .cte(name="cast_scores")
-    )
-
-    director_scores = (
-        select(
-            MovieCrew.movie_id,
-            func.sum(recent_directors.c.cnt).label("score")
-        )
-        .join(recent_directors, MovieCrew.person_id == recent_directors.c.person_id)
-        .where(
-            (MovieCrew.role == "director") &
-            (~MovieCrew.movie_id.in_(select(recent_ids_cte.c.movie_id)))
-        )
-        .group_by(MovieCrew.movie_id)
-        .cte(name="director_scores")
-    )
-    g = aliased(genre_scores)
-    c = aliased(cast_scores)
-    d = aliased(director_scores)
-    combined_scores = (
-        select(
-            func.coalesce(g.c.movie_id, c.c.movie_id).label("movie_id"),
-            func.coalesce(g.c.score, 0).label("genre_score"),
-            func.coalesce(c.c.score, 0).label("cast_score"),
-            func.coalesce(d.c.score, 0).label("director_score"),
-        )
-        .select_from(
-            outerjoin(
-                outerjoin(g, c, g.c.movie_id == c.c.movie_id),
-                d,
-                func.coalesce(g.c.movie_id, c.c.movie_id) == d.c.movie_id,
-            )
-        )
-        .where(
-            (func.coalesce(g.c.score, 0) +
-            func.coalesce(c.c.score, 0) +
-            func.coalesce(d.c.score, 0)) >= 2
-        )
-        .cte(name="combined_scores")
-    )
-
-    # final query
-    recommendations = (
-        db.session.query(Movie)
-        .join(combined_scores, Movie.id == combined_scores.c.movie_id)
-        .order_by(desc(
-                combined_scores.c.genre_score * 3 +
-                combined_scores.c.cast_score * 4 +
-                combined_scores.c.director_score * 6 +
-                func.coalesce(Movie.imdb_rating, 0) / 2 +
-                case((func.abs(Movie.release_year - func.avg(Movie.release_year).over()) <= 5, 2), else_=0)
-            ))
+    return list(db.session.scalars(
+        select(Movie.id)
+        .join(scores, Movie.id == scores.c.movie_id)
+        .where(Movie.imdb_votes >= MIN_VOTES)
+        .order_by(desc(final_score))
         .limit(maximum)
-    )
-
-    return recommendations
+    ))
 
 
 def get_watch_again():
     """Get movies that could be watched again based on watch patterns."""
 
-    # 1. Load watch history, ordered by movie and date
-    watch_history = (
-        db.session.query(Movie, WatchHistory)
-        .join(WatchHistory, Movie.id == WatchHistory.movie_id)
-        .filter(WatchHistory.user_id == current_user.id)
-        .order_by(Movie.id, WatchHistory.date_watched)
-        .all()
-    )
+    # Only the two columns needed, not whole Movie rows for every watch.
+    rows = db.session.execute(
+        select(WatchHistory.movie_id, WatchHistory.date_watched)
+        .where(WatchHistory.user_id == current_user.id)
+        .order_by(WatchHistory.movie_id, WatchHistory.date_watched)
+    ).all()
 
-    if not watch_history:
-        return []
-
-    watch_again = []
-
-    i = 0
-    while i < len(watch_history):
-        movie, _ = watch_history[i]
-        # Collect all dates for this movie
-        dates = []
-        while i < len(watch_history) and watch_history[i][0].id == movie.id:
-            dates.append(watch_history[i][1].date_watched)
-            i += 1
-
-        # Only consider movies watched at least twice
+    now = datetime.now()
+    overdue = []  # (seconds overdue, movie_id)
+    for movie_id, group in groupby(rows, key=lambda row: row[0]):
+        dates = [date for _, date in group]
         if len(dates) < 2:
             continue
+        intervals = [(dates[j] - dates[j - 1]).days for j in range(1, len(dates))]
+        predicted_next_watch = dates[-1] + timedelta(days=sum(intervals) / len(intervals))
+        if predicted_next_watch < now:
+            overdue.append(((now - predicted_next_watch).total_seconds(), movie_id))
 
-        # Calculate average interval between consecutive watches
-        intervals = [(dates[j] - dates[j-1]).days for j in range(1, len(dates))]
-        avg_interval_days = sum(intervals) / len(intervals)
+    if not overdue:
+        return []
 
-        # Predict next watch date
-        predicted_next_watch = dates[-1] + timedelta(days=avg_interval_days)
-
-        # If predicted next watch is in the past, recommend it
-        if predicted_next_watch < datetime.now():
-            # The further in the past it should have been watched, the higher priority
-            delay = (datetime.now() - predicted_next_watch).total_seconds()
-            watch_again.append((delay, movie))
-
-    # Sort by how overdue the movie is (most overdue first)
-    watch_again.sort(key=lambda x: x[0], reverse=True)
-
-    # Return only movies
-    return [movie for (_, movie) in watch_again]
+    overdue.sort(key=lambda item: item[0], reverse=True)  # most overdue first
+    return _load_cards([movie_id for _, movie_id in overdue])

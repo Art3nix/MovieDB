@@ -4,7 +4,7 @@ from flask import render_template
 from flask_login import login_required, current_user
 
 from moviedb.home import bp  # pylint: disable=R0401; # noqa
-from moviedb.home.services import get_watch_again, get_new_recommendations
+from moviedb.home.services import get_watch_again, get_new_recommendations, CARD_COLUMNS
 from moviedb.extensions import db
 from moviedb.models.movie import Movie
 from moviedb.models.watch_later import WatchLater
@@ -16,6 +16,7 @@ def index():
     """Route to the home page."""
     watch_later = (
         db.session.query(Movie)
+        .options(CARD_COLUMNS)
         .join(WatchLater, Movie.id == WatchLater.movie_id)
         .where(WatchLater.user_id == current_user.id)
         .all()
