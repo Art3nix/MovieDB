@@ -1,27 +1,41 @@
 {% macro render_pagination(pagination, endpoint) %}
-    <div class="pagination justify-content-center mt-auto">
-        <li class="page-item{% if not pagination.has_prev %} disabled{% endif %}">
-            <a class="page-link" href="{{ url_for(endpoint, page=pagination.prev_num, **kwargs) }}">Previous</a>
+{% if pagination.pages and pagination.pages > 1 %}
+<nav class="pager" aria-label="Pagination">
+    <ul>
+        <li>
+            {% if pagination.has_prev %}
+            <a href="{{ url_for(endpoint, page=pagination.prev_num, **kwargs) }}" rel="prev">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg>
+                Previous
+            </a>
+            {% else %}
+            <span aria-disabled="true">Previous</span>
+            {% endif %}
         </li>
         {% for page in pagination.iter_pages() %}
             {% if page %}
-                {% if page != pagination.page %}
-                    <li class="page-item">
-                        <a class="page-link" href="{{ url_for(endpoint, page=page, **kwargs) }}">{{ page }}</a>
-                    </li>
+            <li class="num{% if page == pagination.page %} is-current{% endif %}">
+                {% if page == pagination.page %}
+                <span aria-current="page">{{ page }}</span>
                 {% else %}
-                    <li class="page-item active">
-                        <a class="page-link" href="{{ url_for(endpoint, page=page, **kwargs) }}">{{ page }}</a>
-                    </li>
+                <a href="{{ url_for(endpoint, page=page, **kwargs) }}">{{ page }}</a>
                 {% endif %}
+            </li>
             {% else %}
-                <li class="page-item disabled"><a class="page-link" href="#">
-                    <span class=ellipsis>…</span>
-                </a></li>
+            <li class="gap" aria-hidden="true"><span>…</span></li>
             {% endif %}
         {% endfor %}
-        <li class="page-item{% if not pagination.has_next %} disabled{% endif %}">
-            <a class="page-link" href="{{ url_for(endpoint, page=pagination.next_num, **kwargs) }}">Next</a>
+        <li>
+            {% if pagination.has_next %}
+            <a href="{{ url_for(endpoint, page=pagination.next_num, **kwargs) }}" rel="next">
+                Next
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+            </a>
+            {% else %}
+            <span aria-disabled="true">Next</span>
+            {% endif %}
         </li>
-    </div>
+    </ul>
+</nav>
+{% endif %}
 {% endmacro %}

@@ -100,10 +100,8 @@ def test_watch_later(test_client, new_movie):
 
         response = test_client.get('/movies/watch-history', follow_redirects=True)
         assert b'<span>Your Watch history is empty.</span>' not in response.data
-        assert (
-            f'<h5 class="card-title">{new_movie.title}</h5>'.encode('UTF-8')
-            in response.data
-        )
+        assert b'class="diary__title"' in response.data
+        assert f'>{new_movie.title}</a>'.encode('UTF-8') in response.data
     finally:
         # clear all test data
         db.session.query(WatchHistory).filter_by(user_id=new_user.id).delete()
@@ -343,10 +341,8 @@ def test_watch_history(test_client, new_movie):
 
         response = test_client.get('/movies/watch-history', follow_redirects=True)
         assert b'<span>Your Watch history is empty.</span>' not in response.data
-        assert (
-            f'<h5 class="card-title">{new_movie.title}</h5>'.encode('UTF-8')
-            in response.data
-        )
+        assert b'class="diary__title"' in response.data
+        assert f'>{new_movie.title}</a>'.encode('UTF-8') in response.data
     finally:
         # clear all test data
         db.session.query(WatchHistory).filter_by(user_id=new_user.id).delete()

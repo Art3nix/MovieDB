@@ -1,5 +1,9 @@
 {% extends "navbar_site.html" %}
 {% block title %}Access denied{% endblock %}
 {% block content %}
-    <h1 class="w-100 display-3 text-center pt-5">Access denied</span>
+<div class="notice">
+    <h1>Access denied</h1>
+    <p>You don't have permission to do that.</p>
+    <a class="btn btn-primary" href="{{ url_for('home.index') }}">Back to home</a>
+</div>
 {% endblock %}

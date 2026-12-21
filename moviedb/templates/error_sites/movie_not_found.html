@@ -1,5 +1,9 @@
 {% extends "navbar_site.html" %}
-{% block title %}Access denied{% endblock %}
+{% block title %}Movie not found{% endblock %}
 {% block content %}
-    <h1 class="w-100 display-3 text-center pt-5">Movie not found</span>
+<div class="notice">
+    <h1>Movie not found</h1>
+    <p>That movie doesn't exist, or its link has changed. Try searching for it.</p>
+    <a class="btn btn-primary" href="{{ url_for('movies.browse') }}">Browse movies</a>
+</div>
 {% endblock %}

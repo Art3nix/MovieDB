@@ -1,152 +1,19 @@
 {% extends "navbar_site.html" %}
+{% from "macros/cards.html" import shelf %}
 {% block title %}Home{% endblock %}
-{% block styles %}
-{{ super() }}
-<style>
-    .watch-later-slider, .recommendations-slider, .watch-again-slider {
-        position: relative;
-        display: flex;
-        overflow: hidden;
-        scroll-behavior: smooth;
-    }
-
-    .prev-button, .next-button {
-        position: absolute;
-        top: 50%;
-        width: 50px;
-        height: 50px;
-        transform: translateY(-50%);
-
-    }
-
-    .prev-button {
-        left: 0;
-    }
-
-    .next-button {
-        right: 0;
-    }
-</style>
-{% endblock %}
 {% block content %}
-<div class="container pt-4">
-    <h2>Watch Later</h2>
-    <div class="row py-4 position-relative">
-        {% if watch_later | query_empty %}
-            <span>You have no movies to watch.</span>
-        {% else %}
-            <div class="watch-later-slider w-100">
-                {% for movie in watch_later %}
-                <div class="slider-item col-xl-2 col-md-3 col-sm-4">
-                    <div class="card h-100">
-                        <img src="{{ movie.poster_path | tmdb_image('w342') }}" loading="lazy" class="card-img-top" alt="{{ movie.title }}">
-                        <div class="card-body d-flex flex-column">
-                            <h5 class="card-title">{{ movie.title }}</h5>
-                            <p class="card-text font-weight-light">{{ movie.release_year}}</p>
-                            <a href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}" class="btn btn-primary mt-auto">Details</a>
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-            <button class="carousel-control-prev-icon bg-dark border-0 rounded-circle prev-button">
-                <span class="sr-only">Previous</span>
-            </button>
-            <button class="carousel-control-next-icon bg-dark border-0 rounded-circle next-button">
-                <span class="sr-only">Next</span>
-            </button>
-        {% endif %}
-    </div>
-    <h2>Try these movies</h2>
-    <div class="row py-4 position-relative">
-        {% if recommendations | query_empty %}
-            <span>There are no movies recommended for you. Try watching some to get recommendations.</span>
-        {% else %}
-            <div class="recommendations-slider w-100">
-                {% for movie in recommendations %}
-                <div class="slider-item col-xl-2 col-md-3 col-sm-4">
-                    <div class="card h-100">
-                        <img src="{{ movie.poster_path | tmdb_image('w342') }}" loading="lazy" class="card-img-top" alt="{{ movie.title }}">
-                        <div class="card-body d-flex flex-column">
-                            <h5 class="card-title">{{ movie.title }}</h5>
-                            <p class="card-text font-weight-light">{{ movie.release_year}}</p>
-                            <a href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}" class="btn btn-primary mt-auto">Details</a>
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-            <button class="carousel-control-prev-icon bg-dark border-0 rounded-circle prev-button">
-                <span class="sr-only">Previous</span>
-            </button>
-            <button class="carousel-control-next-icon bg-dark border-0 rounded-circle next-button">
-                <span class="sr-only">Next</span>
-            </button>
-        {% endif %}
-    </div>
-    <h2>Watch these again</h2>
-    <div class="row py-4 position-relative">
-        {% if watch_again | query_empty %}
-            <span>There are currently no movies for you to watch again.</span>
-        {% else %}
-            <div class="watch-again-slider w-100">
-                {% for movie in watch_again %}
-                <div class="slider-item col-xl-2 col-md-3 col-sm-4">
-                    <div class="card h-100">
-                        <img src="{{ movie.poster_path | tmdb_image('w342') }}" loading="lazy" class="card-img-top" alt="{{ movie.title }}">
-                        <div class="card-body d-flex flex-column">
-                            <h5 class="card-title">{{ movie.title }}</h5>
-                            <p class="card-text font-weight-light">{{ movie.release_year}}</p>
-                            <a href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}" class="btn btn-primary mt-auto">Details</a>
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-            <button class="carousel-control-prev-icon bg-dark border-0 rounded-circle prev-button">
-                <span class="sr-only">Previous</span>
-            </button>
-            <button class="carousel-control-next-icon bg-dark border-0 rounded-circle next-button">
-                <span class="sr-only">Next</span>
-            </button>
-        {% endif %}
-    </div>
-</div>
+<h1 class="visually-hidden">Home</h1>
+
+{% call shelf('later', 'Watch later', watch_later) %}
+    <span>You have no movies to watch.</span>
+    <a href="{{ url_for('movies.browse') }}">Browse movies</a> and save a few for later.
+{% endcall %}
+
+{% call shelf('recommended', 'Recommended for you', recommendations) %}
+    <span>There are no movies recommended for you. Try watching some to get recommendations.</span>
+{% endcall %}
+
+{% call shelf('again', 'Watch again', watch_again) %}
+    <span>There are currently no movies for you to watch again.</span>
+{% endcall %}
 {% endblock %}
-{% block scripts %}
-{{ super() }}
-<script type="text/javascript">
-    document.addEventListener("DOMContentLoaded", function() {
-        document.querySelectorAll(".row.position-relative").forEach(section => {
-
-            const slider = section.querySelector(".watch-later-slider, .recommendations-slider, .watch-again-slider");
-            const prev = section.querySelector(".prev-button");
-            const next = section.querySelector(".next-button");
-
-            if (!slider || !prev || !next) return;
-
-            function checkButtons() {
-                const maxScroll = slider.scrollWidth - slider.clientWidth;
-
-                prev.disabled = slider.scrollLeft <= 0;
-                next.disabled = slider.scrollLeft >= maxScroll;
-            }
-
-            prev.addEventListener("click", () => {
-                slider.scrollBy({ left: -300, behavior: "smooth" });
-            });
-
-            next.addEventListener("click", () => {
-                slider.scrollBy({ left: 300, behavior: "smooth" });
-            });
-
-            slider.addEventListener("scroll", checkButtons);
-            window.addEventListener("resize", checkButtons);
-
-            checkButtons();
-        });
-
-    });
-</script>
-{% endblock %}
-

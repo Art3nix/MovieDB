@@ -24,7 +24,7 @@ CACHE_MAX_ENTRIES = 512
 _recommendation_cache: dict = {}
 
 # Cards only show these columns; skipping summary/keywords/... keeps rows small.
-CARD_COLUMNS = load_only(Movie.id, Movie.title, Movie.release_year, Movie.poster_path)
+CARD_COLUMNS = load_only(Movie.id, Movie.title, Movie.release_year, Movie.poster_path, Movie.imdb_rating)
 
 
 def get_new_recommendations(maximum: int = 30, recent_limit: int = 20):
@@ -92,6 +92,11 @@ def _contributions(model, key_column, counts, recent_ids, slot):
                model.movie_id.not_in(recent_ids),
                Movie.imdb_votes >= MIN_VOTES)
     )
+
+
+def find_and_calculate_recommendations(recent_ids, maximum):
+    """Best `maximum` recommended movies for the given recently watched movie ids (uncached)."""
+    return _load_cards(_recommended_ids(recent_ids, maximum))
 
 
 def _recommended_ids(recent_ids, maximum):

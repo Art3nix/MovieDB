@@ -1,0 +1,51 @@
+{# One poster + title + year (+ IMDb rating when there is one). The whole card is the link. #}
+{% macro poster_card(movie) %}
+{% set poster = movie.poster_path %}
+<li class="poster-item">
+    <a class="poster-card" href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}">
+        <span class="poster">
+            {% if poster %}
+            <img src="{{ poster | tmdb_image('w342') }}"
+                 srcset="{{ poster | tmdb_image('w185') }} 185w, {{ poster | tmdb_image('w342') }} 342w, {{ poster | tmdb_image('w500') }} 500w"
+                 sizes="(min-width: 40rem) 11rem, 45vw"
+                 width="342" height="513" alt="" loading="lazy" decoding="async">
+            {% else %}
+            <span class="poster-fallback" aria-hidden="true">{{ movie.title }}</span>
+            {% endif %}
+        </span>
+        <span class="poster-title">{{ movie.title }}</span>
+        <span class="poster-sub">
+            <span>{{ movie.release_year }}</span>
+            {% if movie.imdb_rating %}<span><span class="visually-hidden">IMDb rating </span>{{ '%.1f' | format(movie.imdb_rating) }}</span>{% endif %}
+        </span>
+    </a>
+</li>
+{% endmacro %}
+
+{# A titled, horizontally scrolling row. The {% call %} body is what shows when it is empty. #}
+{% macro shelf(key, heading, movies) %}
+{% set has_movies = movies | length > 0 %}
+<section class="shelf" aria-labelledby="shelf-{{ key }}"{% if has_movies %} data-shelf{% endif %}>
+    <div class="shelf__head">
+        <h2 id="shelf-{{ key }}">{{ heading }}</h2>
+        {% if has_movies %}
+        <span class="shelf__count">{{ movies | length }}</span>
+        <div class="shelf__controls">
+            <button class="icon-btn" type="button" data-dir="prev" aria-label="Scroll {{ heading }} back">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg>
+            </button>
+            <button class="icon-btn" type="button" data-dir="next" aria-label="Scroll {{ heading }} forward">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+            </button>
+        </div>
+        {% endif %}
+    </div>
+    {% if has_movies %}
+    <ul class="shelf__track">
+        {% for movie in movies %}{{ poster_card(movie) }}{% endfor %}
+    </ul>
+    {% else %}
+    <p class="shelf__empty">{{ caller() }}</p>
+    {% endif %}
+</section>
+{% endmacro %}

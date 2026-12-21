@@ -3,32 +3,50 @@
 {% block title %}Watch history{% endblock %}
 {% block content %}
 {% if pagination.total == 0 %}
-    <span>Your Watch history is empty.</span>
+    <p class="empty"><span>Your Watch history is empty.</span> <a href="{{ url_for('movies.browse') }}">Browse movies</a> to log your first one.</p>
 {% else %}
-    <div class="container pb-5 d-flex flex-column">
-        <div class="row py-4">
-            {% for movie in pagination.items %}
-                <div class="col-sm-4 col-md-3 col-xl-2 mb-3">
-                    <div class="card h-100">
-                        <form action="{{ url_for('movies.remove_from_watch_list', movie_id=movie[1]) }}" method="post" style="position: absolute;">
-                            <button type="submit" class="position-absolute btn btn-primary" style="border-radius: 0; left: 0.25rem; font-size: 0.7rem; line-height: 2.5"><i class="fas fa-minus"></i></button>
-                        </form>
-                        <img src="{{ movie[0].poster_path | tmdb_image }}" class="card-img-top" alt="{{ movie[0].title }}">
-                        <div class="card-body d-flex flex-column justify-content-between">
-                            <div class="d-flex flex-column">
-                                <h5 class="card-title">{{ movie[0].title }}</h5>
-                                <p class="card-text font-weight-light">{{ movie[0].release_year}}</p>
+    <header class="page-head">
+        <h1>Watch history</h1>
+        <p class="page-head__note">{{ '{:,}'.format(pagination.total) }} {{ 'watch' if pagination.total == 1 else 'watches' }}</p>
+    </header>
+
+    {% set ns = namespace(month='') %}
+    {% for movie, entry_id, watched in pagination.items %}
+        {% set month = watched.strftime('%B %Y') %}
+        {% if month != ns.month %}
+            {% if not loop.first %}</ol></section>{% endif %}
+            <section class="diary-month" aria-labelledby="month-{{ loop.index }}">
+                <h2 id="month-{{ loop.index }}">{{ month }}</h2>
+                <ol class="diary">
+            {% set ns.month = month %}
+        {% endif %}
+                    <li>
+                        <div class="diary__row">
+                            <time class="diary__date" datetime="{{ watched.strftime('%Y-%m-%d') }}">
+                                <span class="diary__day">{{ watched.strftime('%-d') }}</span>
+                                <span class="diary__weekday">{{ watched.strftime('%a') }}</span>
+                            </time>
+                            <a class="diary__thumb" href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}" tabindex="-1" aria-hidden="true">
+                                <span class="poster">
+                                    {% if movie.poster_path %}
+                                    <img src="{{ movie.poster_path | tmdb_image('w185') }}" width="185" height="278" alt="" loading="lazy" decoding="async">
+                                    {% endif %}
+                                </span>
+                            </a>
+                            <div>
+                                <a class="diary__title" href="{{ url_for('movies.movie', movie_id=movie.id, name=(movie.title | movie_name_to_url)) }}">{{ movie.title }}</a>
+                                <p class="diary__year">{{ movie.release_year }}</p>
                             </div>
-                            <div class="mt-auto d-flex flex-column">
-                                <p class="card-text mb-2 font-weight-light">{{ movie[2].strftime('%-d %B %Y')}}</p>
-                                <a href="{{ url_for('movies.movie', movie_id=movie[0].id, name=(movie[0].title | movie_name_to_url)) }}" class="btn btn-primary">Details</a>
-                            </div>
+                            <form action="{{ url_for('movies.remove_from_watch_list', movie_id=entry_id) }}" method="post">
+                                <button type="submit" class="icon-btn icon-btn--remove" aria-label="Remove {{ movie.title }} from {{ month }} watch history">
+                                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg>
+                                </button>
+                            </form>
                         </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
+                    </li>
+        {% if loop.last %}</ol></section>{% endif %}
+    {% endfor %}
+
     {{ render_pagination(pagination, "movies.watch_history") }}
-    </div>
 {% endif %}
 {% endblock %}

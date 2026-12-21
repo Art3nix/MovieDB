@@ -8,7 +8,7 @@ from unidecode import unidecode
 
 from moviedb.extensions import db
 from moviedb.movies import bp  # pylint: disable=R0401; # noqa
-from moviedb.movies.services import refresh_tmdb_data, search_movies_query
+from moviedb.movies.services import refresh_tmdb_data, search_movies_query, SEARCH_MAX_RESULTS
 from moviedb.movies.filters import movie_name_to_url
 from moviedb.models.movie import Movie
 from moviedb.models.watch_history import WatchHistory
@@ -50,7 +50,12 @@ def movie(movie_id, name):
     if not queried_movie.tmdb_id or not queried_movie.poster_path or not queried_movie.summary:
         refresh_tmdb_data(queried_movie)
 
-    return render_template('movies/movie.html', movie=queried_movie, **request.args)
+    return render_template(
+        'movies/movie.html',
+        movie=queried_movie,
+        success=request.args.get('success'),
+        error=request.args.get('error'),
+    )
 
 
 @bp.route('/not-found')
@@ -184,4 +189,6 @@ def search_movie():
     page = request.args.get('page', 1, type=int)
     pagination = db.paginate(search_movies_query(prompt), page=page, per_page=24)
 
-    return render_template('movies/search.html', prompt=prompt, pagination=pagination)
+    return render_template(
+        'movies/search.html', prompt=prompt, pagination=pagination, max_results=SEARCH_MAX_RESULTS
+    )

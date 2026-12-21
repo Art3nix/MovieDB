@@ -1,88 +1,76 @@
 {% extends "navbar_site.html" %}
 {% block title %}{{ movie.title }}{% endblock %}
-{% block styles %}
-{{ super() }}
-<link rel="stylesheet" href="/adminlte/plugins/tempusdominus-bootstrap-4/css/tempusdominus-bootstrap-4.min.css">
-{% endblock %}
 {% block content %}
-        <div class="container pt-4 d-flex flex-column">
-            <div class="d-flex flex-row justify-content-between">
-                <div class="d-flex flex-row align-items-end">
-                    <h2 class="my-auto mr-2">{{ movie.title }}</h2>
-                    <h5 class="my-auto font-weight-light">{{ movie.release_year}}</h5>
-                </div>
-                <div class="d-flex flex-row justify-content-end">
-                    <div class="mr-4">
-                        <h4 class="mb-0">{{ movie.imdb_rating }}</h4>
-                        <h6 class="mb-0 font-weight-light">IMDB</h6>
-                    </div>
-                    <div>
-                        <h4 class="mb-0">{{ movie.meta_score }}</h4>
-                        <h6 class="mb-0 font-weight-light">Meta</h6>
-                    </div>
-                </div>
-            </div>
-            <div class="d-flex flex-row">
-                <p class="font-weight-light">{{ movie.runtime }}</p>
-                {% if movie.certificate %}
-                    <div class="mx-3 font-weight-light">|</div>
-                    <p class="font-weight-light">{{ movie.certificate }}</p>
-                {% endif %}
-                <div class="mx-3 font-weight-light">|</div>
-            </div>
-            <div class="d-flex flex-row">
-                <img src="{{ movie.poster_path | tmdb_image }}" class="col-md-4 col-sm-6 mr-3" alt="{{ movie.title }}">
-                <div class="d-flex flex-column justify-content-between">
-                    <div>
-                        <p>{{ movie.summary }}</p>
-                        {% if movie.id | in_watch_later(current_user) %}
-                        <form action="{{ url_for('movies.remove_from_watch_later', movie_id=movie.id) }}" method="post" class="d-flex mb-5 mr-3 justify-content-end">
-                            <button type="submit" class="btn btn-primary">Remove from watch later</button>
-                        </form>
-                        {% else %}
-                        <form action="{{ url_for('movies.add_to_watch_later', movie_id=movie.id) }}" method="post" class="d-flex mb-5 mr-3 justify-content-end">
-                            <button type="submit" class="btn btn-primary"{% if not current_user.is_authenticated %} disabled{% endif %}>Add to watch later</button>
-                        </form>
-                        {% endif %}
-                    </div>
-                    <div class="mb-4">
-                        <label>Date watched</label>
-                        <form class="d-flex flex-row" action="{{ url_for('movies.add_to_watch_list', movie_id=movie.id)}}" method="post">
-                            <div class="mr-5">
-                                <button type="submit" class="btn btn-primary"{% if not current_user.is_authenticated %} disabled{% endif %}>Add to watch history</button>
-                                {% if success %}
-                                <span class="w-100 text-success">{{ success }}</span>
-                                {% endif %}
-                            </div>
-                            <div class="form-group col-4 px-0 mb-0">
-                                <div class="input-group date" id="datewatched" data-target-input="nearest">
-                                    <input type="text" name="datewatched" class="form-control datetimepicker-input" data-target="#datewatched">
-                                    <div class="input-group-append" data-target="#datewatched" data-toggle="datetimepicker">
-                                        <div class="input-group-text"><i class="fa fa-calendar"></i></div>
-                                    </div>
-                                    {% if error %}
-                                    <span class="w-100 text-danger">{{ error }}</span>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
+{% set signed_in = current_user.is_authenticated %}
+<article class="movie">
+    <div class="movie__poster">
+        <div class="poster">
+            {% if movie.poster_path %}
+            <img src="{{ movie.poster_path | tmdb_image }}"
+                 srcset="{{ movie.poster_path | tmdb_image('w342') }} 342w, {{ movie.poster_path | tmdb_image('w500') }} 500w, {{ movie.poster_path | tmdb_image('w780') }} 780w"
+                 sizes="(min-width: 48rem) 20rem, 14rem"
+                 width="500" height="750" alt="Poster for {{ movie.title }}" decoding="async">
+            {% else %}
+            <span class="poster-fallback" aria-hidden="true">{{ movie.title }}</span>
+            {% endif %}
         </div>
-{% endblock %}
-{% block scripts %}
-{{ super() }}
-<script src="/adminlte/plugins/moment/moment-with-locales.min.js"></script>
-<script src="/adminlte/plugins/tempusdominus-bootstrap-4/js/tempusdominus-bootstrap-4.min.js"></script>
-<script type="text/javascript">
-    $(function () {
-        $('#datewatched').datetimepicker({
-            format: 'LL',
-            locale: 'en-gb',
-            maxDate: new Date()
-        });
-    });
-</script>
+    </div>
 
+    <div class="movie__body">
+        <h1 class="movie__title">{{ movie.title }}</h1>
+
+        <div class="movie__meta">
+            {% if movie.release_year %}<span>{{ movie.release_year }}</span>{% endif %}
+            {% if movie.runtime %}<span>{% if movie.runtime is string and movie.runtime.isdigit() %}{{ movie.runtime }} min{% else %}{{ movie.runtime }}{% endif %}</span>{% endif %}
+            {% if movie.certificate %}<span class="cert">{{ movie.certificate }}</span>{% endif %}
+        </div>
+
+        {% if movie.imdb_rating or movie.meta_score %}
+        <dl class="scores">
+            {% if movie.imdb_rating %}
+            <div class="score">
+                <dt>IMDb</dt>
+                <dd>{{ '%.1f' | format(movie.imdb_rating) }}{% if movie.imdb_votes %}<small>{{ movie.imdb_votes | compact_number }} votes</small>{% endif %}</dd>
+            </div>
+            {% endif %}
+            {% if movie.meta_score %}
+            <div class="score">
+                <dt>Metascore</dt>
+                <dd>{{ movie.meta_score }}</dd>
+            </div>
+            {% endif %}
+        </dl>
+        {% endif %}
+
+        {% if movie.tagline %}<p class="movie__tagline">{{ movie.tagline }}</p>{% endif %}
+        {% if movie.summary %}<p class="movie__summary">{{ movie.summary }}</p>{% endif %}
+
+        <section class="actions" aria-label="Your lists">
+            {% if movie.id | in_watch_later(current_user) %}
+            <form class="watch-later" action="{{ url_for('movies.remove_from_watch_later', movie_id=movie.id) }}" method="post">
+                <button type="submit" class="btn btn-primary">Remove from watch later</button>
+            </form>
+            {% else %}
+            <form class="watch-later" action="{{ url_for('movies.add_to_watch_later', movie_id=movie.id) }}" method="post">
+                <button type="submit" class="btn btn-primary"{% if not current_user.is_authenticated %} disabled{% endif %}>Add to watch later</button>
+            </form>
+            {% endif %}
+
+            <form class="log-watch" action="{{ url_for('movies.add_to_watch_list', movie_id=movie.id) }}" method="post">
+                <div class="field">
+                    <label for="datewatched">Date watched</label>
+                    <input class="input" type="date" id="datewatched" name="datewatched" data-default-today required{% if not signed_in %} disabled{% endif %}>
+                </div>
+                <button type="submit" class="btn btn-primary"{% if not signed_in %} disabled{% endif %}>Add to watch history</button>
+            </form>
+
+            {% if success %}<p role="status"><span class="w-100 text-success">{{ success }}</span></p>{% endif %}
+            {% if error %}<p role="alert"><span class="w-100 text-danger">{{ error }}</span></p>{% endif %}
+
+            {% if not signed_in %}
+            <p class="actions__hint"><a href="{{ url_for('users.login') }}">Log in</a> to save movies and keep a watch history.</p>
+            {% endif %}
+        </section>
+    </div>
+</article>
 {% endblock %}

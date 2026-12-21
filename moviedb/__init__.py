@@ -1,5 +1,7 @@
 """App init file."""
 
+import os
+
 from flask import Flask
 from dotenv import load_dotenv
 from config import Config
@@ -12,7 +14,7 @@ from moviedb.models.user import User
 from moviedb.import_data import load_dataset
 from moviedb.cli import import_imdb, import_tmdb, import_tmdb_hf, optimize_db
 
-from moviedb.utils.filters import tmdb_image
+from moviedb.utils.filters import tmdb_image, compact_number
 
 from moviedb.home import bp as home_bp
 from moviedb.users import bp as users_bp
@@ -65,6 +67,15 @@ def create_app(config_class=Config):
 
     # Register filters
     app.add_template_filter(tmdb_image)
+    app.add_template_filter(compact_number)
+
+    # Changes whenever app.css / app.js change, so browsers never keep a stale design
+    asset_dir = os.path.join(app.static_folder, 'moviedb')
+    app.jinja_env.globals['asset_version'] = int(max(
+        (os.path.getmtime(os.path.join(asset_dir, name))
+         for name in ('app.css', 'app.js') if os.path.exists(os.path.join(asset_dir, name))),
+        default=0,
+    ))
 
     # Register blueprints
     app.register_blueprint(home_bp)
